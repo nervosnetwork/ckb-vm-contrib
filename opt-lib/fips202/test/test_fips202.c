@@ -3,8 +3,8 @@
 
 #include "../fips202.h"
 
-// Python hashlib reference outputs for bytes
-// (i * 131 + (i >> 3) * 17 + len * 29) & 255, for 0 <= i < len.
+// Reference outputs from OpenSSL (Keccak-256) and Python hashlib (FIPS202) for
+// bytes (i * 131 + (i >> 3) * 17 + len * 29) & 255, for 0 <= i < len.
 static const struct {
     unsigned algorithm;
     FIPS202_SIZE_T len;
@@ -361,6 +361,27 @@ static const struct {
      "\x2f\x49\xf4\x17\x21\xe6\xf4\x4a\x59\x3d\xa1\x75\xac\x55\x80\xe8"
      "\x56\x21\x84\x55\x3a\x93\x1e\xb9\x44\x9e\x32\x6d\x9f\xc6\x1c\xbf"
      "\x26\xfd\x1c\x9b\xe4\x7c\xa8\x63\xe1\x52\xec\x24\xf4\x51\xf7\x0e"},
+    {4, 0, 32,
+     "\xc5\xd2\x46\x01\x86\xf7\x23\x3c\x92\x7e\x7d\xb2\xdc\xc7\x03\xc0"
+     "\xe5\x00\xb6\x53\xca\x82\x27\x3b\x7b\xfa\xd8\x04\x5d\x85\xa4\x70"},
+    {4, 1, 32,
+     "\xb4\xb5\x9f\x5e\xd2\x99\x7f\x4b\x59\x63\x4d\x68\x8b\x08\x5a\x67"
+     "\xdb\xe5\xaf\x83\xdd\x5f\x40\x8b\x8e\x6e\x3d\xc0\x15\x2b\xde\xcf"},
+    {4, 135, 32,
+     "\xeb\x0d\xd6\x3e\x80\x19\xd5\x1b\x6f\xfc\xd4\xf0\x0c\x83\xc8\x53"
+     "\x7a\x33\x4b\x07\xd8\xa1\xa9\xd8\xc6\xb6\x11\x64\x10\xa4\x26\x42"},
+    {4, 136, 32,
+     "\xc3\x73\x0c\x2e\x4e\xf7\x2b\x88\x41\x4a\x2a\xf6\xe0\x9d\x59\x9c"
+     "\x8c\x46\x7a\x12\xc8\x8c\x17\xa1\x97\xd3\xaf\xb3\xf6\x66\x98\xb7"},
+    {4, 137, 32,
+     "\xf6\x79\x66\x47\xc2\xb2\xe4\xf3\x49\xb8\x18\x54\xf4\xb3\xef\x30"
+     "\x6d\xc9\x97\x51\xdb\x5b\x64\xee\x26\xb5\x49\x83\xb6\x3b\xd7\xbf"},
+    {4, 273, 32,
+     "\x4c\x95\x39\xb2\x5f\x39\x8e\x99\xe2\x60\x49\xc3\xa3\x9e\xbe\x83"
+     "\x43\x84\x17\xa4\x0d\x66\xac\xb6\x2d\x72\xeb\x22\x52\x4b\xa7\x4e"},
+    {4, 1024, 32,
+     "\xbf\x23\xa3\x00\x72\xc8\xbf\xd8\xc4\xcb\x61\xc6\xd2\x93\x6d\x08"
+     "\x20\x81\x3d\xdd\x6f\x9c\xff\xe7\x61\x31\x91\x5b\x18\xd6\xb3\xd2"},
 };
 
 typedef void (*init_fn)(FIPS202_UINT64*);
@@ -368,12 +389,14 @@ typedef void (*absorb_fn)(FIPS202_UINT64*, const FIPS202_UINT8*,
                           FIPS202_SIZE_T);
 typedef void (*squeeze_fn)(FIPS202_UINT8*, FIPS202_SIZE_T, FIPS202_UINT64*);
 static const init_fn initializers[] = {shake128_inc_init, shake256_inc_init,
-                                       sha3_256_inc_init, sha3_512_inc_init};
+                                       sha3_256_inc_init, sha3_512_inc_init,
+                                       keccak_256_inc_init};
 static const absorb_fn absorbers[] = {shake128_inc_absorb, shake256_inc_absorb,
-                                      sha3_256_inc_absorb, sha3_512_inc_absorb};
+                                      sha3_256_inc_absorb, sha3_512_inc_absorb,
+                                      keccak_256_inc_absorb};
 static const squeeze_fn squeezers[] = {shake128_inc_squeeze,
                                        shake256_inc_squeeze};
-static const FIPS202_SIZE_T rates[] = {168, 136, 136, 72};
+static const FIPS202_SIZE_T rates[] = {168, 136, 136, 72, 136};
 
 static void hash_once(unsigned algorithm, FIPS202_UINT8* output,
                       FIPS202_SIZE_T outlen, const FIPS202_UINT8* input,
@@ -390,6 +413,9 @@ static void hash_once(unsigned algorithm, FIPS202_UINT8* output,
             break;
         case 3:
             sha3_512(output, input, inlen);
+            break;
+        case 4:
+            keccak_256(output, input, inlen);
             break;
     }
 }
@@ -421,6 +447,9 @@ static void hash_incremental(unsigned algorithm, FIPS202_UINT8* output,
             return;
         case 3:
             sha3_512_inc_finalize(output, state);
+            return;
+        case 4:
+            keccak_256_inc_finalize(output, state);
             return;
     }
     squeezers[algorithm](NULL, 0, state);
@@ -509,7 +538,7 @@ int main(void) {
                     return 1;
                 ++checks;
             }
-            // SHA3 finalization allows the digest to overlap the public state.
+            // Fixed-length digests may overlap the public state.
             if (vectors[v].algorithm >= 2 && input_offset < 2) {
                 FIPS202_UINT64 state[26];
                 FIPS202_UINT8* output = (FIPS202_UINT8*)state + input_offset;
@@ -518,10 +547,12 @@ int main(void) {
                 absorbers[algorithm](state, input, len);
                 if (algorithm == 2)
                     sha3_256_inc_finalize(output, state);
-                else
+                else if (algorithm == 3)
                     sha3_512_inc_finalize(output, state);
+                else
+                    keccak_256_inc_finalize(output, state);
                 if (memcmp(output, vectors[v].expected, vectors[v].outlen)) {
-                    fprintf(stderr, "SHA3 overlapping finalization mismatch\n");
+                    fprintf(stderr, "Hash overlapping finalization mismatch\n");
                     return 1;
                 }
                 ++checks;

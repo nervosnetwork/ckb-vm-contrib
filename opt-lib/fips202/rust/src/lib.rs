@@ -1,6 +1,4 @@
-//! Optimized SHAKE128/SHAKE256/SHA3-256/SHA3-512 implementation for CKB-VM with Rust bindings.
-//!
-//! This crate exposes minimal APIs around SHAKE128, SHAKE256, SHA3-256 and SHA3-512 operations.
+//! Rust bindings for SHAKE128, SHAKE256, SHA3-256, SHA3-512 and Ethereum Keccak-256 on CKB-VM.
 
 #![no_std]
 
@@ -8,6 +6,8 @@ pub const SHAKE128_RATE: usize = 168;
 pub const SHAKE256_RATE: usize = 136;
 pub const SHA3_256_RATE: usize = 136;
 pub const SHA3_512_RATE: usize = 72;
+/// Number of input bytes per Keccak-256 block.
+pub const KECCAK_256_RATE: usize = 136;
 
 mod ffi {
     use core::ffi::c_uchar;
@@ -28,6 +28,9 @@ mod ffi {
 
         pub fn sha3_512_inc_absorb(s_inc: *mut u64, input: *const c_uchar, inlen: usize);
         pub fn sha3_512_inc_finalize(output: *mut c_uchar, s_inc: *mut u64);
+
+        pub fn keccak_256_inc_absorb(s_inc: *mut u64, input: *const c_uchar, inlen: usize);
+        pub fn keccak_256_inc_finalize(output: *mut c_uchar, s_inc: *mut u64);
     }
 }
 
@@ -183,6 +186,46 @@ impl Sha3_512 {
     pub fn finalize(mut self, output: &mut [u8; 64]) {
         unsafe {
             ffi::sha3_512_inc_finalize(output.as_mut_ptr(), self.state.as_mut_ptr());
+        }
+    }
+}
+
+/// Ethereum Keccak-256 hasher. Uses the original Keccak padding, which differs from [`Sha3_256`].
+///
+/// ```
+/// use ckb_opt_fips202::Keccak256;
+///
+/// let mut hasher = Keccak256::new();
+/// hasher.update(b"transfer(address,uint256)");
+/// let mut digest = [0u8; 32];
+/// hasher.finalize(&mut digest);
+/// assert_eq!(&digest[..4], &[0xa9, 0x05, 0x9c, 0xbb]);
+/// ```
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Keccak256 {
+    state: [u64; 26],
+}
+
+impl Keccak256 {
+    /// Creates a new Keccak-256 hasher.
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Absorbs more input bytes.
+    pub fn update(&mut self, data: &[u8]) {
+        // SAFETY: The zero-initialized 26-word state matches the C layout and data is valid for its length.
+        unsafe {
+            ffi::keccak_256_inc_absorb(self.state.as_mut_ptr(), data.as_ptr(), data.len());
+        }
+    }
+
+    /// Finalizes the hash and writes the 32-byte digest to `output`.
+    pub fn finalize(mut self, output: &mut [u8; 32]) {
+        // SAFETY: The state is initialized and the output holds exactly 32 writable bytes.
+        unsafe {
+            ffi::keccak_256_inc_finalize(output.as_mut_ptr(), self.state.as_mut_ptr());
         }
     }
 }

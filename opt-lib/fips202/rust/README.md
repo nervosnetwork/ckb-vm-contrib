@@ -2,6 +2,10 @@
 
 Rust bindings for the optimized FIPS202 implementation for CKB-VM.
 
+Use `Keccak256` for Ethereum hashes and `Sha3_256` for FIPS 202 SHA3-256.
+Both expose `new()`, `update(&[u8])` and `finalize(&mut [u8; 32])`, with
+different padding suffixes.
+
 ## Performance benchmark
 
 The project we compared is [sha3](https://crates.io/crates/sha3).

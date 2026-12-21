@@ -90,4 +90,23 @@ ckb_vm_differential_test::harness! {
     },
 }
 
-ckb_vm_differential_test::entry!(Sha3_256Harness, Sha3_512Harness, Shake128Harness, Shake256Harness);
+ckb_vm_differential_test::harness! {
+    name:      Keccak256Harness,
+    input:     Vec<u8>,
+    output:    [u8; 32],
+    port:      |m: &Vec<u8>| {
+        let mut h = ckb_opt_fips202::Keccak256::new();
+        let (first, second) = m.split_at(m.len() / 2);
+        h.update(first);
+        h.update(second);
+        let mut out = [0u8; 32];
+        h.finalize(&mut out);
+        out
+    },
+    reference: |m: &Vec<u8>| {
+        use sha3::Digest;
+        sha3::Keccak256::digest(m).into()
+    },
+}
+
+ckb_vm_differential_test::entry!(Sha3_256Harness, Sha3_512Harness, Shake128Harness, Shake256Harness, Keccak256Harness);

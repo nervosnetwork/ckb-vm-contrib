@@ -10,6 +10,7 @@
 #define SHAKE256_RATE 136
 #define SHA3_256_RATE 136
 #define SHA3_512_RATE 72
+#define KECCAK_256_RATE 136
 
 void shake128_absorb(FIPS202_UINT64* s, const FIPS202_UINT8* input,
                      FIPS202_SIZE_T inlen);
@@ -56,5 +57,14 @@ void sha3_512_inc_finalize(FIPS202_UINT8* output, FIPS202_UINT64* s_inc);
 
 void sha3_512(FIPS202_UINT8* output, const FIPS202_UINT8* input,
               FIPS202_SIZE_T inlen);
+
+// Ethereum Keccak-256 uses a 26-word incremental state and a 32-byte digest.
+void keccak_256_inc_init(FIPS202_UINT64* s_inc);
+void keccak_256_inc_absorb(FIPS202_UINT64* s_inc, const FIPS202_UINT8* input,
+                           FIPS202_SIZE_T inlen);
+void keccak_256_inc_finalize(FIPS202_UINT8* output, FIPS202_UINT64* s_inc);
+
+void keccak_256(FIPS202_UINT8* output, const FIPS202_UINT8* input,
+                FIPS202_SIZE_T inlen);
 
 #endif

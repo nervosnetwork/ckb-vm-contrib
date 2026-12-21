@@ -712,3 +712,26 @@ void sha3_512(FIPS202_UINT8* output, const FIPS202_UINT8* input,
     KeccakF1600_StatePermute(s);
     keccak_extract_bytes(output, s, 0, 64);
 }
+
+// Ethereum uses the original Keccak suffix (0x01). SHA3-256 uses 0x06.
+void keccak_256_inc_init(FIPS202_UINT64* s_inc) { keccak_inc_init(s_inc); }
+
+void keccak_256_inc_absorb(FIPS202_UINT64* s_inc, const FIPS202_UINT8* input,
+                           FIPS202_SIZE_T inlen) {
+    keccak_inc_absorb(s_inc, KECCAK_256_RATE, input, inlen);
+}
+
+void keccak_256_inc_finalize(FIPS202_UINT8* output, FIPS202_UINT64* s_inc) {
+    keccak_inc_finalize(s_inc, KECCAK_256_RATE, 0x01);
+    KeccakF1600_StatePermute(s_inc);
+    keccak_extract_bytes(output, s_inc, 0, 32);
+}
+
+void keccak_256(FIPS202_UINT8* output, const FIPS202_UINT8* input,
+                FIPS202_SIZE_T inlen) {
+    FIPS202_UINT64 s[25];
+
+    keccak_absorb(s, KECCAK_256_RATE, input, inlen, 0x01);
+    KeccakF1600_StatePermute(s);
+    keccak_extract_bytes(output, s, 0, 32);
+}
