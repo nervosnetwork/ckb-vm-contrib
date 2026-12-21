@@ -49,3 +49,7 @@ jobs:
       run: |
         cd opt-lib/fips202/test
         cargo test
+    - name: Test blake2b
+      run: |
+        cd opt-lib/blake2b/test
+        cargo test
